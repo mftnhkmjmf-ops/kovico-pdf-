@@ -34,10 +34,11 @@ def add_source(data, password=""):
         count = len(doc)
         if not count:
             raise ValueError("페이지가 없는 PDF입니다.")
+        sizes = [(page.rect.width, page.rect.height) for page in doc]
         toc = [(item[1], item[2] - 1) for item in doc.get_toc() if 1 <= item[2] <= count]
     key = secrets.token_hex(16)
     SOURCES[key] = (data, password)
-    return {"source": key, "count": count, "toc": toc}
+    return {"source": key, "count": count, "toc": toc, "sizes": sizes}
 
 
 def assemble(rows):
@@ -203,6 +204,7 @@ class Handler(BaseHTTPRequestHandler):
             return
         assets = {"/": ("index.html", "text/html; charset=utf-8"),
                   "/app.js": ("app.js", "text/javascript; charset=utf-8"),
+                  "/viewer.js": ("viewer.js", "text/javascript; charset=utf-8"),
                   "/advanced.js": ("advanced.js", "text/javascript; charset=utf-8"),
                   "/style.css": ("style.css", "text/css; charset=utf-8"),
                   "/kovico-logo.png": ("kovico-logo.png", "image/png"),
@@ -262,7 +264,8 @@ class Handler(BaseHTTPRequestHandler):
         with assemble(config["pages"]) as doc:
             if self.path == "/api/render":
                 page = doc[0]
-                scale = min(config.get("width", 900) / page.rect.width, 1800 / page.rect.height)
+                limit = max(100, min(2600, int(config.get("width", 900))))
+                scale = min(limit / page.rect.width, 3100 / page.rect.height)
                 data = page.get_pixmap(matrix=pdf.Matrix(scale, scale), alpha=False).tobytes("png")
                 self.send_bytes(data, "image/png")
             elif self.path == "/api/search":

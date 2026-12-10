@@ -25,6 +25,7 @@ def run():
     if not winforms.is_chromium:
         raise RuntimeError("Microsoft Edge WebView2 Runtime이 필요합니다. 설치 마법사를 다시 실행해 주세요.")
 
+    from System import Action
     from app import Handler
 
     ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Kovico.PDF.Desktop")
@@ -34,8 +35,19 @@ def run():
         worker = threading.Thread(target=server.serve_forever, daemon=True)
         worker.start()
         try:
-            webview.create_window("kovico pdf", f"http://127.0.0.1:{server.server_port}/",
-                                  width=1280, height=840, min_size=(730, 485))
+            window = webview.create_window("kovico pdf", f"http://127.0.0.1:{server.server_port}/",
+                                           width=1280, height=840, min_size=(730, 485))
+
+            def configure_zoom():
+                control = window.native.webview
+
+                def use_document_zoom():
+                    if control.CoreWebView2:
+                        control.CoreWebView2.Settings.IsZoomControlEnabled = False
+
+                control.Invoke(Action(use_document_zoom))
+
+            window.events.loaded += configure_zoom
             webview.start(gui="edgechromium", icon=str(ROOT / "web" / "kovico-logo.ico"),
                           private_mode=False, storage_path=str(DATA / "webview"))
         finally:

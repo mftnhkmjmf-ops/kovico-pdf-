@@ -22,6 +22,8 @@ const paths = {
  redact:'M4 5h16v14H4z M7 12h10', stamp:'M4 16h16v4H4z M8 15v-3c0-2 2-2 2-4a3 3 0 0 1 4 0c0 2 2 2 2 4v3',
  image:'M4 4h16v16H4z M4 16l5-5 4 4 3-3 4 4 M14 8h.1',
  shield:'M12 3 4 6v5c0 5 4 8 8 10 4-2 8-5 8-10V6z M8 12l3 3 5-5',
+ print:'M7 8V3h10v5 M7 17H4V8h16v9h-3 M7 14h10v7H7z M16 11h1',
+ width:'M3 5v14 M21 5v14 M6 12h12m-9-3-3 3 3 3m6-6 3 3-3 3',
  close:'m6 6 12 12m0-12L6 18',
 };
 function icon(name) {
@@ -30,14 +32,18 @@ function icon(name) {
 document.querySelectorAll('[data-icon]').forEach(el => el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon)));
 const token = document.querySelector('[name=kovico-token]').content;
 let data = {pages: [], title: ''};
-let selected = 0, mode = '', zoom = 100, mergeInput = false, dragged = null, renderId = 0;
+let selected = 0, mode = '', mergeInput = false, dragged = null;
+let pageId = 0, marked = new Set(), selectionAnchor;
 let undo = [], redo = [], dialogResult, dialogValues;
 const thumbnails = new Map();
 let activeStamp;
 const hints = {'area-redact':'영구히 가릴 영역을 드래그하세요.', crop:'남길 영역을 드래그하세요.', stamp:'이미지 크기와 위치를 드래그해 정하세요.', text:'페이지에서 텍스트를 넣을 위치를 클릭하세요.', note:'메모를 넣을 위치를 클릭하세요.', highlight:'강조할 영역을 드래그하세요.', ink:'페이지에 서명을 그리세요.'};
 const status = msg => { $('status').textContent = msg; };
 const current = () => data.pages[selected];
-const row = (source = null, index = 0, name = '빈 페이지') => ({source, index, name, rotation:0, edits:[]});
+const row = (source = null, index = 0, name = '빈 페이지', size = [595,842]) =>
+ ({id:++pageId, source, index, name, size, rotation:0, edits:[]});
+const selection = () => marked.size ? marked : new Set([current()?.id]);
+const snapshot = () => ({data, selected, marked:new Set(marked), selectionAnchor});
 async function api(name, body = {}, password = '', extraHeaders = {}) {
  const isFile = body instanceof Blob;
  const headers = {'X-Kovico-Token':token, 'Content-Type':isFile ? 'application/octet-stream' : 'application/json', ...extraHeaders};
@@ -53,24 +59,35 @@ function run(task) {
  Promise.resolve().then(task).catch(error => status(error.message));
 }
 function commit(change, msg) {
- const snapshot = {data, selected};
+ const before = snapshot();
+ const focusList = document.activeElement?.classList.contains('thumb');
  data = structuredClone(data);
  change();
- undo.push(snapshot);
+ undo.push(before);
  if (undo.length > 60) undo.shift();
  redo = [];
  selected = Math.max(0, Math.min(selected, data.pages.length - 1));
- refresh();
+ reconcileSelection(before.data.pages[before.selected]?.id);
+ refresh({jump:before.selected !== selected || before.data.pages[before.selected]?.id !== current()?.id, focusList});
  status(msg);
  window.scheduleRecovery?.();
 }
 function restore(from, to, msg) {
  if (!from.length) return;
- to.push({data, selected});
- ({data, selected} = from.pop());
- refresh();
+ const focusList = document.activeElement?.classList.contains('thumb');
+ to.push(snapshot());
+ ({data, selected, marked, selectionAnchor} = from.pop());
+ refresh({jump:true, focusList});
  status(msg);
  window.scheduleRecovery?.();
+}
+function reconcileSelection(previousId) {
+ const ids = new Set(data.pages.map(page => page.id));
+ marked = new Set([...marked].filter(id => ids.has(id)));
+ if (previousId !== current()?.id && !marked.has(current()?.id)) {
+  marked = new Set(current() ? [current().id] : []);
+  selectionAnchor = current()?.id;
+ }
 }
 function promptFields(title, specs, submit = '확인', description = '') {
  if ($('dialog').open) return Promise.resolve(null);
@@ -118,7 +135,7 @@ $('dialogForm').onsubmit = event => {
 };
 $('cancel').onclick = $('closeDialog').onclick = () => $('dialog').close();
 function getThumb(page) {
- const key = JSON.stringify(page);
+ const key = JSON.stringify([page.source, page.index, page.rotation, page.edits]);
  if (!thumbnails.has(key)) {
   if (thumbnails.size >= 400) {
    const [oldest, value] = thumbnails.entries().next().value;
@@ -153,8 +170,8 @@ function renderList() {
  }
  data.pages.forEach((page, index) => {
   const button = document.createElement('button');
-  button.className = 'thumb' + (index === selected ? ' active' : '');
-  button.setAttribute('aria-current', index === selected ? 'page' : 'false');
+  button.className = 'thumb';
+  button.dataset.index = index;
   button.setAttribute('aria-label', (index + 1) + '페이지');
   button.draggable = true;
   const img = document.createElement('img');
@@ -170,7 +187,14 @@ function renderList() {
   button.append(img, number, source);
   panel.append(button);
   observer.observe(img);
-  button.onclick = () => select(index);
+  button.onclick = event => select(index, {
+   extend:event.shiftKey, toggle:event.ctrlKey || event.metaKey,
+  });
+  button.oncontextmenu = event => {
+   event.preventDefault();
+   if (!marked.has(page.id)) select(index);
+   showPageMenu(event.clientX, event.clientY);
+  };
   button.ondragstart = event => {
    dragged = index;
    event.dataTransfer.effectAllowed = 'move';
@@ -193,49 +217,71 @@ function renderList() {
  });
  panel.scrollTop = scroll;
 }
-function select(index) {
+function syncSelection(reveal = true) {
+ const panel = $('pages');
+ const count = data.pages.length;
+ const ids = selection();
+ for (const button of panel.querySelectorAll('.thumb')) {
+  const index = Number(button.dataset.index);
+  button.classList.toggle('active', ids.has(data.pages[index].id));
+  button.classList.toggle('current', index === selected && ids.size > 1);
+  button.tabIndex = index === selected ? 0 : -1;
+  button.setAttribute('aria-pressed', ids.has(data.pages[index].id));
+  button.setAttribute('aria-current', index === selected ? 'page' : 'false');
+ }
+ const thumb = panel.children[selected];
+ if (reveal && count && thumb) {
+  const outer = panel.getBoundingClientRect();
+  const rect = thumb.getBoundingClientRect();
+  if (rect.top < outer.top) panel.scrollTop += rect.top - outer.top;
+  if (rect.bottom > outer.bottom) panel.scrollTop += rect.bottom - outer.bottom;
+ }
+ $('position').textContent = count ? '문서 미리보기 · ' + (selected + 1) + '페이지' : '문서 미리보기';
+ $('pager').textContent = (count ? selected + 1 : 0) + ' / ' + count;
+ $('prev').disabled = !count || !selected;
+ $('next').disabled = !count || selected === count - 1;
+ $('up').disabled = !count || ids.has(data.pages[0].id);
+ $('down').disabled = !count || ids.has(data.pages[count - 1].id);
+}
+function select(index, {jump = true, extend = false, toggle = false, retain = false, focus = false} = {}) {
  if (index < 0 || index >= data.pages.length) return;
+ const id = data.pages[index].id;
+ if (extend) {
+  const anchor = data.pages.findIndex(page => page.id === selectionAnchor);
+  const from = anchor < 0 ? selected : anchor;
+  const [start, end] = [from, index].sort((a,b) => a - b);
+  marked = new Set(data.pages.slice(start, end + 1).map(page => page.id));
+ } else if (toggle) {
+  marked = new Set(selection());
+  if (marked.has(id) && marked.size > 1) {
+   marked.delete(id);
+   index = data.pages.findIndex(page => marked.has(page.id));
+  } else marked.add(id);
+  selectionAnchor = data.pages[index].id;
+ } else if (!retain) {
+  marked = new Set([id]);
+  selectionAnchor = id;
+ }
  selected = index;
- refresh();
- $('pages').querySelector('.active')?.scrollIntoView({block:'nearest'});
+ syncSelection();
+ if (focus) $('pages').children[selected]?.focus({preventScroll:true});
+ if (jump) scrollToPage(selected);
 }
 function move(from, to) {
  if (from === to || to < 0 || to >= data.pages.length) return;
+ const id = data.pages[from].id;
+ const group = marked.has(id) ? new Set(marked) : new Set([id]);
+ const targetId = data.pages[to].id;
+ if (group.has(targetId)) return;
  commit(() => {
-  const [page] = data.pages.splice(from, 1);
-  data.pages.splice(to, 0, page);
-  selected = to;
+  const moving = data.pages.filter(page => group.has(page.id));
+  const rest = data.pages.filter(page => !group.has(page.id));
+  const place = rest.findIndex(page => page.id === targetId) + Number(from < to);
+  rest.splice(place, 0, ...moving);
+  data.pages = rest;
+  marked = group;
+  selected = rest.findIndex(page => page.id === id);
  }, '페이지 순서를 변경했습니다.');
-}
-$('preview').addEventListener('load', resize);
-new ResizeObserver(resize).observe($('view'));
-function resize() {
- const img = $('preview');
- if (!img.naturalWidth || !img.naturalHeight) return;
- const view = $('view');
- const fit = Math.max(80, Math.min(view.clientWidth - 49,
-  (view.clientHeight - 49) * img.naturalWidth / img.naturalHeight, img.naturalWidth));
- $('paper').style.width = Math.round(fit * zoom / 100) + 'px';
-}
-let previewURL;
-async function renderPreview() {
- const id = ++renderId;
- const page = current();
- if (!page) {
-  $('preview').removeAttribute('src');
-  if (previewURL) URL.revokeObjectURL(previewURL);
-  previewURL = '';
-  return;
- }
- try {
-  const blob = await api('render', {pages:[page], width:1100});
-  if (id !== renderId) return;
-  if (previewURL) URL.revokeObjectURL(previewURL);
-  previewURL = URL.createObjectURL(blob);
-  $('preview').src = previewURL;
- } catch (error) {
-  if (id === renderId) status(error.message);
- }
 }
 function setMode(next) {
  mode = next;
@@ -246,28 +292,27 @@ function setMode(next) {
  });
  $('arrange').classList.toggle('chosen', !mode);
  $('hint').textContent = hints[mode] || '';
- $('paper').classList.toggle('editing', !!mode);
+ $('paperStack').classList.toggle('editing', !!mode);
 }
-function refresh() {
+function refresh({jump = false, focusList = false} = {}) {
  const count = data.pages.length;
  $('filename').textContent = count ? data.title : '새 문서';
  $('count').textContent = count + '페이지';
- $('position').textContent = count ? '문서 미리보기 · ' + (selected + 1) + '페이지' : '문서 미리보기';
- $('pager').textContent = (count ? selected + 1 : 0) + ' / ' + count;
  document.querySelectorAll('.requires').forEach(button => { button.disabled = !count; });
  $('undo').disabled = !undo.length;
  $('redo').disabled = !redo.length;
- $('prev').disabled = $('up').disabled = !count || !selected;
- $('next').disabled = $('down').disabled = !count || selected === count - 1;
  $('split').disabled = count < 2;
  $('welcome').hidden = !!count;
- $('paper').hidden = !count;
+ $('paperStack').hidden = !count;
  if (!count) setMode('');
  renderList();
- renderPreview();
+ syncSelection();
+ renderContinuous();
+ if (jump) scrollToPage(selected);
+ if (focusList) ($('pages').children[selected]?.matches('.thumb') ? $('pages').children[selected] : $('view')).focus({preventScroll:true});
 }
 function getRows(result, name) {
- const rows = Array.from({length:result.count}, (_, index) => row(result.source, index, name));
+ const rows = Array.from({length:result.count}, (_, index) => row(result.source, index, name, result.sizes?.[index]));
  for (const [title, index] of result.toc || []) (rows[index].bookmarks ??= []).push(title);
  return rows;
 }
@@ -348,44 +393,47 @@ $('blank').onclick = () => commit(() => {
  else selected++;
  data.pages.splice(selected, 0, row());
 }, '빈 페이지를 추가했습니다.');
-$('rotate').onclick = () => commit(() => { current().rotation = (current().rotation + 90) % 360; }, '페이지를 90° 회전했습니다.');
-$('copy').onclick = () => commit(() => { data.pages.splice(selected + 1, 0, structuredClone(current())); selected++; }, '페이지를 복제했습니다.');
-$('remove').onclick = () => commit(() => { data.pages.splice(selected, 1); }, '페이지를 삭제했습니다.');
-$('up').onclick = () => move(selected, selected - 1);
-$('down').onclick = () => move(selected, selected + 1);
+$('rotate').onclick = () => {
+ const ids = selection();
+ commit(() => data.pages.forEach(page => {
+  if (ids.has(page.id)) page.rotation = (page.rotation + 90) % 360;
+ }), ids.size + '페이지를 90° 회전했습니다.');
+};
+$('copy').onclick = () => {
+ const ids = selection();
+ commit(() => {
+  const last = data.pages.findLastIndex(page => ids.has(page.id));
+  const copies = data.pages.filter(page => ids.has(page.id)).map(page => ({...structuredClone(page), id:++pageId}));
+  data.pages.splice(last + 1, 0, ...copies);
+  selected = last + 1;
+  marked = new Set(copies.map(page => page.id));
+  selectionAnchor = copies[0].id;
+ }, ids.size + '페이지를 복제했습니다.');
+};
+$('remove').onclick = () => {
+ const ids = selection();
+ commit(() => {
+  selected = data.pages.findIndex(page => ids.has(page.id));
+  data.pages = data.pages.filter(page => !ids.has(page.id));
+  marked = new Set();
+ }, ids.size + '페이지를 삭제했습니다.');
+};
+function moveSelection(step) {
+ const ids = selection();
+ const matches = page => ids.has(page.id);
+ const edge = step < 0 ? data.pages.findIndex(matches) : data.pages.findLastIndex(matches);
+ move(ids.has(current()?.id) ? selected : edge, edge + step);
+}
+$('up').onclick = () => moveSelection(-1);
+$('down').onclick = () => moveSelection(1);
 $('next').onclick = () => select(selected + 1);
 $('prev').onclick = () => select(selected - 1);
 $('undo').onclick = () => restore(undo, redo, '실행을 취소했습니다.');
 $('redo').onclick = () => restore(redo, undo, '변경을 다시 실행했습니다.');
-function setZoom(value) {
- zoom = Math.max(50, Math.min(250, value));
- $('fit').textContent = zoom + '%';
- resize();
-}
-$('fit').onclick = () => setZoom(100);
-$('smaller').onclick = () => setZoom(zoom - 25);
-$('larger').onclick = () => setZoom(zoom + 25);
 $('arrange').onclick = () => setMode('');
 document.querySelectorAll('[data-mode]').forEach(button => {
  button.onclick = () => setMode(mode === button.dataset.mode ? '' : button.dataset.mode);
 });
-document.addEventListener('keydown', event => {
- if ($('dialog').open || !(event.ctrlKey || event.metaKey)) return;
- if (event.key.toLowerCase() === 'z') {
-  event.preventDefault();
-  if (event.shiftKey) $('redo').click(); else $('undo').click();
- } else if (event.key.toLowerCase() === 's' && data.pages.length) {
-  event.preventDefault();
-  $('save').click();
- }
-});
-const canvas = $('overlay');
-let gesture;
-function coordinates(event) {
- const rect = canvas.getBoundingClientRect();
- return [Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)),
-  Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height))];
-}
 async function addEdit(op, index = selected) {
  const original = data.pages[index];
  const edited = structuredClone(original);
@@ -395,54 +443,6 @@ async function addEdit(op, index = selected) {
  if (data.pages[index] !== original) throw new Error('페이지를 다시 선택하고 편집해 주세요.');
  commit(() => { data.pages[index] = edited; }, '페이지에 편집을 적용했습니다.');
 }
-canvas.onpointerdown = event => {
- if (event.button !== 0 || !mode || !current()) return;
- const at = coordinates(event), index = selected, kind = mode;
- if (kind === 'text' || kind === 'note') {
-  run(async () => {
-   const answer = await promptFields(kind === 'text' ? '텍스트 추가' : '메모 추가',
-    [{name:'text', label:kind === 'text' ? '텍스트' : '메모', required:true}]);
-   if (answer) await addEdit({kind, start:at, text:answer.text}, index);
-  });
-  return;
- }
- canvas.setPointerCapture(event.pointerId);
- canvas.width = canvas.clientWidth;
- canvas.height = canvas.clientHeight;
- gesture = {kind, index, points:[at]};
-};
-canvas.onpointermove = event => {
- if (!gesture) return;
- const at = coordinates(event);
- gesture.points.push(at);
- const ctx = canvas.getContext('2d');
- const [start] = gesture.points;
- const xy = ([x,y]) => [x * canvas.width, y * canvas.height];
- ctx.clearRect(0, 0, canvas.width, canvas.height);
- if (gesture.kind === 'ink') {
-  ctx.beginPath();
-  ctx.moveTo(...xy(start));
-  gesture.points.slice(1).forEach(point => ctx.lineTo(...xy(point)));
-  ctx.strokeStyle = '#5140cf';
-  ctx.lineWidth = 2;
-  ctx.stroke();
- } else {
-  const [x,y] = xy(start);
-  const [x2,y2] = xy(at);
-  ctx.fillStyle = gesture.kind === 'area-redact' ? '#14182999' : gesture.kind === 'highlight' ? '#ffe45788' : '#5140cf55';
-  ctx.fillRect(x,y,x2-x,y2-y);
- }
-};
-canvas.onpointercancel = () => { gesture = null; canvas.width = canvas.width; };
-canvas.onpointerup = event => {
- if (!gesture) return;
- const {kind, points, index} = gesture;
- const end = coordinates(event);
- gesture = null;
- canvas.width = canvas.width;
- if (Math.hypot(points[0][0]-end[0], points[0][1]-end[1]) < .003 && points.length < 4) return;
- run(() => addEdit(kind === 'ink' ? {kind, points:[...points,end]} : {kind, start:points[0], end, image:kind === 'stamp' ? activeStamp : undefined}, index));
-};
 function textEdit(kind, title) {
  return () => run(async () => {
   const index = selected;
@@ -514,4 +514,4 @@ $('split').onclick = () => run(async () => {
  saveBlob(output, baseName() + '-분할.zip');
  status('분할한 PDF 2개를 ZIP으로 저장했습니다.');
 });
-refresh();
+window.addEventListener('DOMContentLoaded', () => refresh());

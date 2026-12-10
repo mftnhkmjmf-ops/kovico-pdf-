@@ -8,29 +8,30 @@
 <link rel="icon" href="/kovico-logo.ico" type="image/x-icon">
 <link rel="stylesheet" href="style.css">
 <script src="app.js" defer></script>
+<script src="viewer.js" defer></script>
 <script src="advanced.js" defer></script>
 </head>
 <body>
 <header class="top">
   <a class="brand" href="/" aria-label="kovico pdf 홈"><span class="brand-logo"><img src="/kovico-logo.png" alt=""></span><strong>pdf</strong></a>
   <div class="file-name"><span data-icon="file"></span><span id="filename">새 문서</span></div>
-  <div class="top-actions"><button id="open" class="outline" data-icon="folder">PDF 열기</button><button id="save" class="primary requires" data-icon="download">내보내기</button></div>
+  <div class="top-actions"><button id="open" class="outline" data-icon="folder">PDF 열기</button><button id="print" class="icon-button requires" data-icon="print" title="인쇄 (Ctrl+P)" aria-label="인쇄"></button><button id="save" class="primary requires" data-icon="download">내보내기</button></div>
 </header>
 <nav class="toolbar" aria-label="문서 편집">
  <div class="tool-section"><button id="undo" data-icon="undo" title="실행 취소" aria-label="실행 취소"></button><button id="redo" data-icon="redo" title="다시 실행" aria-label="다시 실행"></button></div>
  <div class="tool-section"><button id="arrange" data-icon="grid" class="chosen">페이지 구성</button><button id="merge" data-icon="merge">PDF 병합</button><button id="extract" class="requires" data-icon="split">페이지 추출</button></div>
  <div class="tool-section"><button data-mode="text" class="requires" data-icon="text">텍스트</button><button data-mode="highlight" class="requires" data-icon="highlight">형광펜</button><button data-mode="note" class="requires" data-icon="note">메모</button><button data-mode="ink" class="requires" data-icon="pen">서명</button></div>
- <div class="tool-section"><button id="search" class="requires" data-icon="search">검색</button><button id="advanced" data-icon="sliders">고급 도구</button></div>
+ <div class="tool-section"><button id="search" class="requires" data-icon="search">검색</button><button id="advanced" data-icon="sliders">고급 도구</button><button id="shortcuts" title="키보드 단축키" aria-label="키보드 단축키">?</button></div>
 </nav>
 <main class="workspace">
  <aside class="sidebar">
   <div class="panel-top"><div><h2>페이지</h2><p id="count">0페이지</p></div><button id="blank" class="icon-button" data-icon="plus" title="빈 페이지 추가" aria-label="빈 페이지 추가"></button></div>
-  <div id="pages" class="page-list"></div>
-  <div class="panel-foot"><span data-icon="grip"></span>드래그하여 페이지 순서 변경</div>
+  <div id="pages" class="page-list" aria-label="페이지 목록"></div>
+  <div class="panel-foot"><span data-icon="grip"></span>드래그로 이동 · Delete로 삭제</div>
  </aside>
  <section class="viewer" aria-label="문서 미리보기">
   <div class="viewer-top"><span data-icon="file"></span><span id="position">문서 미리보기</span><span id="hint"></span></div>
-  <div id="view" class="view">
+  <div id="view" class="view" tabindex="0" aria-label="PDF 페이지 보기">
    <div id="welcome" class="welcome">
     <div class="illustration" aria-hidden="true">
       <div class="sparkle one">✦</div><div class="sparkle two">✦</div><div class="sparkle three"></div>
@@ -41,9 +42,9 @@
     <button id="welcomeOpen" class="primary" data-icon="upload">PDF 파일 선택</button>
     <button id="sample" class="sample" data-icon="file">샘플 문서로 시작하기</button>
    </div>
-   <div id="paper" class="paper" hidden><img id="preview" alt="현재 PDF 페이지" draggable="false"><canvas id="overlay"></canvas></div>
+   <div id="paperStack" class="paper-stack" hidden></div>
   </div>
-  <div class="viewer-bottom"><button id="prev" class="icon-button" data-icon="left" aria-label="이전 페이지"></button><span id="pager">0 / 0</span><button id="next" class="icon-button" data-icon="right" aria-label="다음 페이지"></button><div class="zoom"><button id="smaller" class="icon-button requires" data-icon="minus" aria-label="축소"></button><button id="fit" class="requires" title="확대 초기화">100%</button><button id="larger" class="icon-button requires" data-icon="plus" aria-label="확대"></button></div></div>
+  <div class="viewer-bottom"><button id="prev" class="icon-button" data-icon="left" aria-label="이전 페이지"></button><button id="pager" class="requires" type="button" title="페이지 번호로 이동">0 / 0</button><button id="next" class="icon-button" data-icon="right" aria-label="다음 페이지"></button><div class="zoom"><button id="smaller" class="icon-button requires" data-icon="minus" aria-label="축소"></button><button id="fit" class="requires" title="한 페이지 맞춤 (Ctrl+0)">100%</button><button id="larger" class="icon-button requires" data-icon="plus" aria-label="확대"></button><button id="fitWidth" class="icon-button requires" data-icon="width" title="너비 맞춤" aria-label="너비 맞춤" aria-pressed="false"></button></div></div>
  </section>
  <aside class="inspector">
   <div class="panel-top"><h2>편집 도구</h2><span class="panel-symbol" data-icon="sliders"></span></div>
@@ -70,6 +71,14 @@
 </main>
 <footer><span><i></i> 준비됨</span><span id="status">PDF 파일을 열어 작업을 시작하세요.</span><span>kovico pdf</span></footer>
 <dialog id="dialog"><form id="dialogForm"><div class="dialog-top"><h2 id="dialogTitle"></h2><button type="button" id="closeDialog" class="icon-button" data-icon="close" aria-label="닫기"></button></div><div id="fields"></div><div class="dialog-actions"><button type="button" id="cancel" class="outline">취소</button><button id="confirm" class="primary" type="submit">확인</button></div></form></dialog>
+<div id="pageMenu" class="page-menu" hidden>
+ <button type="button" data-action="copy" data-icon="copy">복제</button>
+ <button type="button" data-action="rotate" data-icon="rotate">회전</button>
+ <button type="button" data-action="up" data-icon="up">위로 이동</button>
+ <button type="button" data-action="down" data-icon="down">아래로 이동</button>
+ <button type="button" data-action="remove" data-icon="trash" class="danger">삭제</button>
+</div>
 <input type="file" id="input" accept="application/pdf,.pdf" multiple hidden>
+<div id="printPages" aria-hidden="true"></div>
 </body>
 </html>
