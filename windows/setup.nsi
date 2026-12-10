@@ -17,11 +17,11 @@ ManifestDPIAware true
 !define MUI_FINISHPAGE_RUN "$INSTDIR\KovicoPDF.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "kovico pdf 실행"
 
-VIProductVersion "2.3.0.0"
+VIProductVersion "2.4.0.0"
 VIAddVersionKey "ProductName" "kovico pdf"
 VIAddVersionKey "FileDescription" "kovico pdf Desktop Setup"
-VIAddVersionKey "FileVersion" "2.3.0"
-VIAddVersionKey "ProductVersion" "2.3.0"
+VIAddVersionKey "FileVersion" "2.4.0"
+VIAddVersionKey "ProductVersion" "2.4.0"
 VIAddVersionKey "LegalCopyright" " "
 
 !insertmacro MUI_PAGE_WELCOME
@@ -68,7 +68,7 @@ Section "kovico pdf"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortcut "$SMPROGRAMS\kovico pdf.lnk" "$INSTDIR\KovicoPDF.exe" "" "$INSTDIR\web\kovico-logo.ico"
   WriteRegStr HKCU "${PRODUCT_KEY}" "DisplayName" "kovico pdf"
-  WriteRegStr HKCU "${PRODUCT_KEY}" "DisplayVersion" "2.3.0"
+  WriteRegStr HKCU "${PRODUCT_KEY}" "DisplayVersion" "2.4.0"
   WriteRegStr HKCU "${PRODUCT_KEY}" "DisplayIcon" "$INSTDIR\web\kovico-logo.ico"
   WriteRegStr HKCU "${PRODUCT_KEY}" "UninstallString" '$\"$INSTDIR\Uninstall.exe$\"'
   WriteRegDWORD HKCU "${PRODUCT_KEY}" "NoModify" 1

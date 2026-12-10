@@ -7,11 +7,11 @@ SilentInstall silent
 RequestExecutionLevel user
 ManifestDPIAware true
 
-VIProductVersion "2.3.0.0"
+VIProductVersion "2.4.0.0"
 VIAddVersionKey "ProductName" "kovico pdf"
 VIAddVersionKey "FileDescription" "kovico pdf Desktop"
-VIAddVersionKey "FileVersion" "2.3.0"
-VIAddVersionKey "ProductVersion" "2.3.0"
+VIAddVersionKey "FileVersion" "2.4.0"
+VIAddVersionKey "ProductVersion" "2.4.0"
 VIAddVersionKey "LegalCopyright" " "
 
 Section

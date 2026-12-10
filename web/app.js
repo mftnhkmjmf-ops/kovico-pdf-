@@ -24,6 +24,13 @@ const paths = {
  shield:'M12 3 4 6v5c0 5 4 8 8 10 4-2 8-5 8-10V6z M8 12l3 3 5-5',
  print:'M7 8V3h10v5 M7 17H4V8h16v9h-3 M7 14h10v7H7z M16 11h1',
  width:'M3 5v14 M21 5v14 M6 12h12m-9-3-3 3 3 3m6-6 3 3-3 3',
+ 'new-window':'M4 5h16v14H4z M4 9h16 M12 11v6 M9 14h6',
+ sidebar:'M4 5h16v14H4z M9 5v14 M6.5 9h.1 M6.5 12h.1 M6.5 15h.1',
+ help:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z M9.5 9a2.5 2.5 0 1 1 4 2.1c-1 .7-1.5 1.1-1.5 2.4 M12 17h.1',
+ 'fit-page':'M8 4H4v4 M16 4h4v4 M4 16v4h4 M16 20h4v-4 M8 7h8v10H8z',
+ go:'M4 6h10 M4 12h5 M4 18h10 M13 12h7m-3-3 3 3-3 3',
+ crop:'M6 3v15h15 M3 6h15v15 M9 15l6-6',
+ ocr:'M8 4H4v4 M16 4h4v4 M4 16v4h4 M16 20h4v-4 M9 15l3-7 3 7 M10 13h4',
  close:'m6 6 12 12m0-12L6 18',
 };
 function icon(name) {
@@ -174,6 +181,7 @@ function renderList() {
   button.className = 'thumb';
   button.dataset.index = index;
   button.setAttribute('aria-label', (index + 1) + '페이지');
+  button.title = (index + 1) + '페이지 · ' + page.name;
   button.draggable = true;
   const img = document.createElement('img');
   img.alt = '';

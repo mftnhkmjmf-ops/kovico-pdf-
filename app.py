@@ -205,6 +205,7 @@ class Handler(BaseHTTPRequestHandler):
         assets = {"/": ("index.html", "text/html; charset=utf-8"),
                   "/app.js": ("app.js", "text/javascript; charset=utf-8"),
                   "/viewer.js": ("viewer.js", "text/javascript; charset=utf-8"),
+                  "/layout.js": ("layout.js", "text/javascript; charset=utf-8"),
                   "/advanced.js": ("advanced.js", "text/javascript; charset=utf-8"),
                   "/style.css": ("style.css", "text/css; charset=utf-8"),
                   "/kovico-logo.png": ("kovico-logo.png", "image/png"),

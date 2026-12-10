@@ -190,6 +190,7 @@ function setZoom(value, x, y, nextFit = fitMode) {
  fitMode = nextFit;
  $('fit').textContent = zoom + '%';
  $('fitWidth').setAttribute('aria-pressed', fitMode === 'width');
+ document.querySelector('[data-invoke="fitWidth"]')?.setAttribute('aria-pressed', fitMode === 'width');
  layout();
  if (record) {
   const after = record.element.getBoundingClientRect();
@@ -265,13 +266,13 @@ stack.addEventListener('pointermove', event => {
   context.beginPath();
   context.moveTo(...xy(points[0]));
   points.slice(1).forEach(point => context.lineTo(...xy(point)));
-  context.strokeStyle = '#5140cf';
+  context.strokeStyle = '#244e76';
   context.lineWidth = 2;
   context.stroke();
  } else {
   const [x,y] = xy(points[0]);
   const [x2,y2] = xy(at);
-  context.fillStyle = kind === 'area-redact' ? '#14182999' : kind === 'highlight' ? '#ffe45788' : '#5140cf55';
+  context.fillStyle = kind === 'area-redact' ? '#14182999' : kind === 'highlight' ? '#ffe45788' : '#244e7655';
   context.fillRect(x,y,x2-x,y2-y);
  }
 });
