@@ -8,7 +8,7 @@
 2. 설치 마법사를 완료한 뒤 시작 메뉴에서 **kovico pdf**를 실행합니다.
 3. 편집기는 전용 창에서 열립니다. 앱 제거는 Windows의 **설치된 앱**에서 할 수 있습니다.
 
-현재 사용자 계정에 설치됩니다. Microsoft Edge WebView2 Runtime이 없는 컴퓨터에서는 설치 마법사가 Microsoft 설치 도구를 실행합니다. 이 단계에는 인터넷 연결이 필요할 수 있습니다. 이전 CMD 설치본을 먼저 제거할 필요는 없습니다.
+현재 사용자 계정에 설치됩니다. Microsoft Edge WebView2 Runtime이 없는 컴퓨터에서는 설치 마법사가 Microsoft 설치 도구를 실행합니다. 이 단계에는 인터넷 연결이 필요할 수 있습니다. 이전 CMD 설치본을 먼저 제거할 필요는 없습니다. 로고 없는 설치본은 시작 메뉴에 **kovico pdf (로고 없음)**으로 추가되며 기존 설치본과 함께 사용할 수 있습니다.
 
 ## Linux
 
@@ -61,4 +61,4 @@ OCR 언어 데이터는 [tessdata_fast 4.1.0](https://github.com/tesseract-ocr/t
 
 ## Windows 설치 프로그램 빌드
 
-`windows/build.py`를 실행해 Python 3.13 Windows x64 임베디드 ZIP, `requirements.txt`의 Windows용 휠과 의존 휠, `windows/requirements.txt`의 Windows용 휠과 의존 파일, Microsoft WebView2 Evergreen Bootstrapper 및 Visual C++ x64 앱 로컬 DLL 폴더 경로를 지정합니다. pywebview 의존 파일에는 `cffi`, `pycparser`, `bottle` 휠과 `proxy_tools` 소스 압축 파일이 필요합니다. NSIS 3.11로 설치 EXE를 생성합니다.
+`windows/build.py`를 실행해 Python 3.13 Windows x64 임베디드 ZIP, `requirements.txt`의 Windows용 휠과 의존 휠, `windows/requirements.txt`의 Windows용 휠과 의존 파일, Microsoft WebView2 Evergreen Bootstrapper 및 Visual C++ x64 앱 로컬 DLL 폴더 경로를 지정합니다. pywebview 의존 파일에는 `cffi`, `pycparser`, `bottle` 휠과 `proxy_tools` 소스 압축 파일이 필요합니다. NSIS 3.11로 설치 EXE를 생성합니다. `--no-logo`를 지정하면 Kovico 로고 대신 일반 문서 아이콘을 포함한 별도 설치본이 생성됩니다.

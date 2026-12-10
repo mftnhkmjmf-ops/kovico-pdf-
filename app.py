@@ -209,13 +209,18 @@ class Handler(BaseHTTPRequestHandler):
                   "/advanced.js": ("advanced.js", "text/javascript; charset=utf-8"),
                   "/style.css": ("style.css", "text/css; charset=utf-8"),
                   "/kovico-logo.png": ("kovico-logo.png", "image/png"),
-                  "/kovico-logo.ico": ("kovico-logo.ico", "image/x-icon")}
+                  "/kovico-logo.ico": ("kovico-logo.ico", "image/x-icon"),
+                  "/document.ico": ("document.ico", "image/x-icon")}
         asset = assets.get(self.path)
         if not asset:
             self.send_error(404)
             return
         name, mime = asset
-        data = (WEB / name).read_bytes()
+        path = WEB / name
+        if not path.is_file():
+            self.send_error(404)
+            return
+        data = path.read_bytes()
         if name == "index.html":
             data = data.replace(b"__SESSION_TOKEN__", TOKEN.encode())
         self.send_bytes(data, mime)

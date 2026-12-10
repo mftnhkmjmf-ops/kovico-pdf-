@@ -12,8 +12,12 @@ import traceback
 from http.server import ThreadingHTTPServer
 
 ROOT = Path(__file__).resolve().parent
-DATA = Path(os.environ.get("LOCALAPPDATA", Path.home())) / "KovicoPDFDesktop"
-MUTEX_NAME = r"Local\KovicoPDFDesktop"
+PLAIN_ICON = ROOT / "web" / "document.ico"
+NO_LOGO = PLAIN_ICON.is_file()
+WINDOW_ICON = PLAIN_ICON if NO_LOGO else ROOT / "web" / "kovico-logo.ico"
+APP_KEY = "KovicoPDFDesktopNoLogo" if NO_LOGO else "KovicoPDFDesktop"
+DATA = Path(os.environ.get("LOCALAPPDATA", Path.home())) / APP_KEY
+MUTEX_NAME = "Local\\" + APP_KEY
 
 
 def notify(message):
@@ -63,7 +67,7 @@ def run(initial_pdf=None):
     from System import Action
     from app import Handler
 
-    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Kovico.PDF.Desktop")
+    ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Kovico.PDF.Desktop.NoLogo" if NO_LOGO else "Kovico.PDF.Desktop")
     webview.settings["ALLOW_DOWNLOADS"] = True
     webview.settings["OPEN_EXTERNAL_LINKS_IN_BROWSER"] = False
     with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
@@ -88,7 +92,7 @@ def run(initial_pdf=None):
             window.events.loaded += configure_zoom
             # A separate process and WebView profile let each document close independently.
             with tempfile.TemporaryDirectory(prefix="kovico-webview-", ignore_cleanup_errors=True) as profile:
-                webview.start(gui="edgechromium", icon=str(ROOT / "web" / "kovico-logo.ico"),
+                webview.start(gui="edgechromium", icon=str(WINDOW_ICON),
                               private_mode=True, storage_path=profile)
         finally:
             server.shutdown()
