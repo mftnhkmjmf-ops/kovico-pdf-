@@ -1,0 +1,517 @@
+"use strict";
+const $ = id => document.getElementById(id);
+const paths = {
+ file:'M6 3h8l4 4v14H6z M14 3v5h4 M9 13h6 M9 17h5',
+ folder:'M3 6h7l2 2h9v11H3z', download:'M12 3v12m-4-4 4 4 4-4M4 16v4h16v-4',
+ upload:'M12 16V4M8 8l4-4 4 4M4 16v4h16v-4', undo:'m9 6-5 5 5 5 M4 11h10a5 5 0 0 1 5 5v2',
+ redo:'m15 6 5 5-5 5 M20 11H10a5 5 0 0 0-5 5v2',
+ grid:'M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z',
+ merge:'M4 5h6v8H4z M14 5h6v8h-6z M7 14v5h10v-5 M12 19v3',
+ split:'M12 20v-8m0 0-6-6m6 6 6-6M3 10V3h7m4 0h7v7',
+ text:'M4 5h16v3 M4 5v3 M12 5v14 M8 19h8',
+ highlight:'m4 16 9-11 5 4-9 10H4z M11 8l5 4 M3 22h12',
+ note:'M4 4h16v11l-5 5H4z M15 20v-5h5 M8 9h8 M8 13h5',
+ pen:'m4 20 2-6L17 3l4 4-11 11-6 2z M14 6l4 4',
+ search:'M16 10a6 6 0 1 1-12 0 6 6 0 0 1 12 0zm0 5 5 5',
+ plus:'M12 5v14M5 12h14', minus:'M5 12h14', left:'m15 5-7 7 7 7', right:'m9 5 7 7-7 7',
+ grip:'M9 5h.1 M15 5h.1 M9 12h.1 M15 12h.1 M9 19h.1 M15 19h.1',
+ sliders:'M4 6h16 M4 12h16 M4 18h16 M8 4v4 M15 10v4 M10 16v4',
+ rotate:'M4 10a8 8 0 1 1 1 7 M4 4v6h6', copy:'M8 8h12v12H8z M16 8V4H4v12h4',
+ up:'m6 11 6-6 6 6m-6-6v14', down:'m6 13 6 6 6-6m-6 6V5',
+ trash:'M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13 M10 11v5 M14 11v5',
+ redact:'M4 5h16v14H4z M7 12h10', stamp:'M4 16h16v4H4z M8 15v-3c0-2 2-2 2-4a3 3 0 0 1 4 0c0 2 2 2 2 4v3',
+ image:'M4 4h16v16H4z M4 16l5-5 4 4 3-3 4 4 M14 8h.1',
+ shield:'M12 3 4 6v5c0 5 4 8 8 10 4-2 8-5 8-10V6z M8 12l3 3 5-5',
+ close:'m6 6 12 12m0-12L6 18',
+};
+function icon(name) {
+ return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + paths[name] + '"/></svg>';
+}
+document.querySelectorAll('[data-icon]').forEach(el => el.insertAdjacentHTML('afterbegin', icon(el.dataset.icon)));
+const token = document.querySelector('[name=kovico-token]').content;
+let data = {pages: [], title: ''};
+let selected = 0, mode = '', zoom = 100, mergeInput = false, dragged = null, renderId = 0;
+let undo = [], redo = [], dialogResult, dialogValues;
+const thumbnails = new Map();
+let activeStamp;
+const hints = {'area-redact':'영구히 가릴 영역을 드래그하세요.', crop:'남길 영역을 드래그하세요.', stamp:'이미지 크기와 위치를 드래그해 정하세요.', text:'페이지에서 텍스트를 넣을 위치를 클릭하세요.', note:'메모를 넣을 위치를 클릭하세요.', highlight:'강조할 영역을 드래그하세요.', ink:'페이지에 서명을 그리세요.'};
+const status = msg => { $('status').textContent = msg; };
+const current = () => data.pages[selected];
+const row = (source = null, index = 0, name = '빈 페이지') => ({source, index, name, rotation:0, edits:[]});
+async function api(name, body = {}, password = '', extraHeaders = {}) {
+ const isFile = body instanceof Blob;
+ const headers = {'X-Kovico-Token':token, 'Content-Type':isFile ? 'application/octet-stream' : 'application/json', ...extraHeaders};
+ if (password) headers['X-PDF-Password'] = encodeURIComponent(password);
+ const response = await fetch('/api/' + name, {method:'POST', headers, body:isFile ? body : JSON.stringify(body)});
+ if (!response.ok) {
+  const error = await response.json().catch(() => ({}));
+  throw new Error(error.error || '작업을 처리할 수 없습니다.');
+ }
+ return response.headers.get('Content-Type').includes('json') ? response.json() : response.blob();
+}
+function run(task) {
+ Promise.resolve().then(task).catch(error => status(error.message));
+}
+function commit(change, msg) {
+ const snapshot = {data, selected};
+ data = structuredClone(data);
+ change();
+ undo.push(snapshot);
+ if (undo.length > 60) undo.shift();
+ redo = [];
+ selected = Math.max(0, Math.min(selected, data.pages.length - 1));
+ refresh();
+ status(msg);
+ window.scheduleRecovery?.();
+}
+function restore(from, to, msg) {
+ if (!from.length) return;
+ to.push({data, selected});
+ ({data, selected} = from.pop());
+ refresh();
+ status(msg);
+ window.scheduleRecovery?.();
+}
+function promptFields(title, specs, submit = '확인', description = '') {
+ if ($('dialog').open) return Promise.resolve(null);
+ $('dialogTitle').textContent = title;
+ $('confirm').textContent = submit;
+ const root = $('fields');
+ root.replaceChildren();
+ if (description) {
+  const p = document.createElement('p');
+  p.textContent = description;
+  p.className = 'dialog-description';
+  root.append(p);
+ }
+ for (const spec of specs) {
+  const label = document.createElement('label');
+  label.textContent = spec.label;
+  const input = document.createElement(spec.options ? 'select' : 'input');
+  input.name = spec.name;
+  if (spec.options) {
+   for (const [value, text] of spec.options) input.add(new Option(text, value));
+  } else {
+   input.type = spec.type || 'text';
+   if (input.type === 'number') input.step = 'any';
+   input.placeholder = spec.placeholder || '';
+   input.required = spec.required || false;
+   input.maxLength = spec.maxLength || 300;
+  }
+  input.value = spec.value ?? input.value;
+  label.append(input);
+  root.append(label);
+ }
+ dialogValues = null;
+ $('dialog').showModal();
+ return new Promise(resolve => { dialogResult = resolve; });
+}
+$('dialog').addEventListener('close', () => {
+ const resolve = dialogResult;
+ dialogResult = null;
+ resolve?.(dialogValues);
+});
+$('dialogForm').onsubmit = event => {
+ event.preventDefault();
+ dialogValues = Object.fromEntries(new FormData(event.currentTarget));
+ $('dialog').close();
+};
+$('cancel').onclick = $('closeDialog').onclick = () => $('dialog').close();
+function getThumb(page) {
+ const key = JSON.stringify(page);
+ if (!thumbnails.has(key)) {
+  if (thumbnails.size >= 400) {
+   const [oldest, value] = thumbnails.entries().next().value;
+   thumbnails.delete(oldest);
+   value.then(URL.revokeObjectURL).catch(() => {});
+  }
+  thumbnails.set(key, api('render', {pages:[page], width:100}).then(URL.createObjectURL).catch(error => {
+   thumbnails.delete(key);
+   throw error;
+  }));
+ }
+ return thumbnails.get(key);
+}
+const observer = new IntersectionObserver(entries => {
+ for (const entry of entries) {
+  if (!entry.isIntersecting) continue;
+  observer.unobserve(entry.target);
+  const {target} = entry;
+  getThumb(target.pageRow).then(url => { target.src = url; }).catch(() => {});
+ }
+}, {root:$('pages'), rootMargin:'160px'});
+function renderList() {
+ const panel = $('pages');
+ const scroll = panel.scrollTop;
+ observer.disconnect();
+ panel.replaceChildren();
+ if (!data.pages.length) {
+  const empty = document.createElement('div');
+  empty.className = 'page-empty';
+  empty.innerHTML = icon('file') + '<span>아직 페이지가 없어요</span>';
+  panel.append(empty);
+ }
+ data.pages.forEach((page, index) => {
+  const button = document.createElement('button');
+  button.className = 'thumb' + (index === selected ? ' active' : '');
+  button.setAttribute('aria-current', index === selected ? 'page' : 'false');
+  button.setAttribute('aria-label', (index + 1) + '페이지');
+  button.draggable = true;
+  const img = document.createElement('img');
+  img.alt = '';
+  img.draggable = false;
+  img.pageRow = page;
+  const number = document.createElement('strong');
+  number.textContent = String(index + 1).padStart(2, '0');
+  const source = document.createElement('span');
+  source.className = 'source';
+  source.textContent = page.name;
+  source.title = page.name;
+  button.append(img, number, source);
+  panel.append(button);
+  observer.observe(img);
+  button.onclick = () => select(index);
+  button.ondragstart = event => {
+   dragged = index;
+   event.dataTransfer.effectAllowed = 'move';
+   event.dataTransfer.setData('text/plain', String(index));
+  };
+  button.ondragend = () => { dragged = null; button.classList.remove('target'); };
+  button.ondragover = event => {
+   if (dragged === null) return;
+   event.preventDefault();
+   button.classList.toggle('target', dragged !== index);
+  };
+  button.ondragleave = () => button.classList.remove('target');
+  button.ondrop = event => {
+   if (dragged === null) return;
+   event.preventDefault();
+   const from = dragged;
+   dragged = null;
+   move(from, index);
+  };
+ });
+ panel.scrollTop = scroll;
+}
+function select(index) {
+ if (index < 0 || index >= data.pages.length) return;
+ selected = index;
+ refresh();
+ $('pages').querySelector('.active')?.scrollIntoView({block:'nearest'});
+}
+function move(from, to) {
+ if (from === to || to < 0 || to >= data.pages.length) return;
+ commit(() => {
+  const [page] = data.pages.splice(from, 1);
+  data.pages.splice(to, 0, page);
+  selected = to;
+ }, '페이지 순서를 변경했습니다.');
+}
+$('preview').addEventListener('load', resize);
+new ResizeObserver(resize).observe($('view'));
+function resize() {
+ const img = $('preview');
+ if (!img.naturalWidth || !img.naturalHeight) return;
+ const view = $('view');
+ const fit = Math.max(80, Math.min(view.clientWidth - 49,
+  (view.clientHeight - 49) * img.naturalWidth / img.naturalHeight, img.naturalWidth));
+ $('paper').style.width = Math.round(fit * zoom / 100) + 'px';
+}
+let previewURL;
+async function renderPreview() {
+ const id = ++renderId;
+ const page = current();
+ if (!page) {
+  $('preview').removeAttribute('src');
+  if (previewURL) URL.revokeObjectURL(previewURL);
+  previewURL = '';
+  return;
+ }
+ try {
+  const blob = await api('render', {pages:[page], width:1100});
+  if (id !== renderId) return;
+  if (previewURL) URL.revokeObjectURL(previewURL);
+  previewURL = URL.createObjectURL(blob);
+  $('preview').src = previewURL;
+ } catch (error) {
+  if (id === renderId) status(error.message);
+ }
+}
+function setMode(next) {
+ mode = next;
+ document.querySelectorAll('[data-mode]').forEach(button => {
+  const active = button.dataset.mode === mode;
+  button.classList.toggle('active', active);
+  button.setAttribute('aria-pressed', active);
+ });
+ $('arrange').classList.toggle('chosen', !mode);
+ $('hint').textContent = hints[mode] || '';
+ $('paper').classList.toggle('editing', !!mode);
+}
+function refresh() {
+ const count = data.pages.length;
+ $('filename').textContent = count ? data.title : '새 문서';
+ $('count').textContent = count + '페이지';
+ $('position').textContent = count ? '문서 미리보기 · ' + (selected + 1) + '페이지' : '문서 미리보기';
+ $('pager').textContent = (count ? selected + 1 : 0) + ' / ' + count;
+ document.querySelectorAll('.requires').forEach(button => { button.disabled = !count; });
+ $('undo').disabled = !undo.length;
+ $('redo').disabled = !redo.length;
+ $('prev').disabled = $('up').disabled = !count || !selected;
+ $('next').disabled = $('down').disabled = !count || selected === count - 1;
+ $('split').disabled = count < 2;
+ $('welcome').hidden = !!count;
+ $('paper').hidden = !count;
+ if (!count) setMode('');
+ renderList();
+ renderPreview();
+}
+function getRows(result, name) {
+ const rows = Array.from({length:result.count}, (_, index) => row(result.source, index, name));
+ for (const [title, index] of result.toc || []) (rows[index].bookmarks ??= []).push(title);
+ return rows;
+}
+async function upload(file) {
+ let password = '';
+ while (true) {
+  try {
+   return await api('upload', file, password);
+  } catch (error) {
+   if (!error.message.includes('PDF 암호')) throw error;
+   const answer = await promptFields('PDF 암호', [{name:'password', label:file.name, type:'password', required:true}]);
+   if (!answer) return null;
+   password = answer.password;
+  }
+ }
+}
+async function openFiles(files, merge) {
+ if (!files.length) return;
+ if (!merge && data.pages.length) {
+  const answer = await promptFields('새 문서 열기', [], '열기', '현재 문서는 실행 취소로 돌아갈 수 있습니다.');
+  if (!answer) return;
+ }
+ const incoming = [];
+ let title;
+ for (const file of files) {
+  status(file.name + ' 여는 중…');
+  const result = await upload(file);
+  if (!result) continue;
+  title ??= file.name;
+  incoming.push(...getRows(result, file.name));
+ }
+ if (!incoming.length) return;
+ commit(() => {
+  if (merge && data.pages.length) {
+   selected = data.pages.length;
+   data.pages.push(...incoming);
+  } else {
+   data = {pages:incoming, title:files.length > 1 ? '병합 문서.pdf' : title};
+   selected = 0;
+  }
+ }, incoming.length + '페이지를 불러왔습니다.');
+}
+function choose(merge) {
+ mergeInput = merge;
+ $('input').click();
+}
+$('open').onclick = $('welcomeOpen').onclick = () => choose(false);
+$('merge').onclick = () => choose(true);
+$('input').onchange = event => {
+ const files = [...event.target.files];
+ const merge = mergeInput;
+ event.target.value = '';
+ run(() => openFiles(files, merge));
+};
+document.addEventListener('dragover', event => {
+ if (!event.dataTransfer.types.includes('Files')) return;
+ event.preventDefault();
+ $('view').classList.add('dragging');
+});
+document.addEventListener('dragleave', event => {
+ if (!event.relatedTarget) $('view').classList.remove('dragging');
+});
+document.addEventListener('drop', event => {
+ if (!event.dataTransfer.files.length) return;
+ event.preventDefault();
+ $('view').classList.remove('dragging');
+ run(() => openFiles([...event.dataTransfer.files], !!data.pages.length));
+});
+$('sample').onclick = () => run(async () => {
+ const result = await api('sample');
+ commit(() => {
+  data = {pages:getRows(result, '샘플'), title:'kovico pdf 샘플.pdf'};
+  selected = 0;
+ }, '샘플 문서를 열었습니다.');
+});
+$('blank').onclick = () => commit(() => {
+ if (!data.pages.length) data.title = '새 문서.pdf';
+ else selected++;
+ data.pages.splice(selected, 0, row());
+}, '빈 페이지를 추가했습니다.');
+$('rotate').onclick = () => commit(() => { current().rotation = (current().rotation + 90) % 360; }, '페이지를 90° 회전했습니다.');
+$('copy').onclick = () => commit(() => { data.pages.splice(selected + 1, 0, structuredClone(current())); selected++; }, '페이지를 복제했습니다.');
+$('remove').onclick = () => commit(() => { data.pages.splice(selected, 1); }, '페이지를 삭제했습니다.');
+$('up').onclick = () => move(selected, selected - 1);
+$('down').onclick = () => move(selected, selected + 1);
+$('next').onclick = () => select(selected + 1);
+$('prev').onclick = () => select(selected - 1);
+$('undo').onclick = () => restore(undo, redo, '실행을 취소했습니다.');
+$('redo').onclick = () => restore(redo, undo, '변경을 다시 실행했습니다.');
+function setZoom(value) {
+ zoom = Math.max(50, Math.min(250, value));
+ $('fit').textContent = zoom + '%';
+ resize();
+}
+$('fit').onclick = () => setZoom(100);
+$('smaller').onclick = () => setZoom(zoom - 25);
+$('larger').onclick = () => setZoom(zoom + 25);
+$('arrange').onclick = () => setMode('');
+document.querySelectorAll('[data-mode]').forEach(button => {
+ button.onclick = () => setMode(mode === button.dataset.mode ? '' : button.dataset.mode);
+});
+document.addEventListener('keydown', event => {
+ if ($('dialog').open || !(event.ctrlKey || event.metaKey)) return;
+ if (event.key.toLowerCase() === 'z') {
+  event.preventDefault();
+  if (event.shiftKey) $('redo').click(); else $('undo').click();
+ } else if (event.key.toLowerCase() === 's' && data.pages.length) {
+  event.preventDefault();
+  $('save').click();
+ }
+});
+const canvas = $('overlay');
+let gesture;
+function coordinates(event) {
+ const rect = canvas.getBoundingClientRect();
+ return [Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width)),
+  Math.max(0, Math.min(1, (event.clientY - rect.top) / rect.height))];
+}
+async function addEdit(op, index = selected) {
+ const original = data.pages[index];
+ const edited = structuredClone(original);
+ op.rotation = edited.rotation;
+ edited.edits.push(op);
+ await api('render', {pages:[edited], width:100});
+ if (data.pages[index] !== original) throw new Error('페이지를 다시 선택하고 편집해 주세요.');
+ commit(() => { data.pages[index] = edited; }, '페이지에 편집을 적용했습니다.');
+}
+canvas.onpointerdown = event => {
+ if (event.button !== 0 || !mode || !current()) return;
+ const at = coordinates(event), index = selected, kind = mode;
+ if (kind === 'text' || kind === 'note') {
+  run(async () => {
+   const answer = await promptFields(kind === 'text' ? '텍스트 추가' : '메모 추가',
+    [{name:'text', label:kind === 'text' ? '텍스트' : '메모', required:true}]);
+   if (answer) await addEdit({kind, start:at, text:answer.text}, index);
+  });
+  return;
+ }
+ canvas.setPointerCapture(event.pointerId);
+ canvas.width = canvas.clientWidth;
+ canvas.height = canvas.clientHeight;
+ gesture = {kind, index, points:[at]};
+};
+canvas.onpointermove = event => {
+ if (!gesture) return;
+ const at = coordinates(event);
+ gesture.points.push(at);
+ const ctx = canvas.getContext('2d');
+ const [start] = gesture.points;
+ const xy = ([x,y]) => [x * canvas.width, y * canvas.height];
+ ctx.clearRect(0, 0, canvas.width, canvas.height);
+ if (gesture.kind === 'ink') {
+  ctx.beginPath();
+  ctx.moveTo(...xy(start));
+  gesture.points.slice(1).forEach(point => ctx.lineTo(...xy(point)));
+  ctx.strokeStyle = '#5140cf';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+ } else {
+  const [x,y] = xy(start);
+  const [x2,y2] = xy(at);
+  ctx.fillStyle = gesture.kind === 'area-redact' ? '#14182999' : gesture.kind === 'highlight' ? '#ffe45788' : '#5140cf55';
+  ctx.fillRect(x,y,x2-x,y2-y);
+ }
+};
+canvas.onpointercancel = () => { gesture = null; canvas.width = canvas.width; };
+canvas.onpointerup = event => {
+ if (!gesture) return;
+ const {kind, points, index} = gesture;
+ const end = coordinates(event);
+ gesture = null;
+ canvas.width = canvas.width;
+ if (Math.hypot(points[0][0]-end[0], points[0][1]-end[1]) < .003 && points.length < 4) return;
+ run(() => addEdit(kind === 'ink' ? {kind, points:[...points,end]} : {kind, start:points[0], end, image:kind === 'stamp' ? activeStamp : undefined}, index));
+};
+function textEdit(kind, title) {
+ return () => run(async () => {
+  const index = selected;
+  const specs = [{name:'query', label:'찾을 문구', required:true}];
+  if (kind === 'replace') specs.push({name:'text', label:'바꿀 문구', required:true});
+  const answer = await promptFields(title, specs, '적용', '현재 페이지에서 검색되는 모든 일치 항목에 적용됩니다.');
+  if (answer) await addEdit({kind, ...answer}, index);
+ });
+}
+$('replace').onclick = textEdit('replace', '텍스트 바꾸기');
+$('redact').onclick = textEdit('redact', '텍스트 가리기');
+$('watermark').onclick = () => run(async () => {
+ const answer = await promptFields('워터마크 추가', [{name:'text', label:'워터마크 문구', required:true, maxLength:42}], '전체 페이지에 적용');
+ if (!answer) return;
+ commit(() => data.pages.forEach(page => page.edits.push({kind:'watermark', start:[.13,.52], size:34, text:answer.text, rotation:page.rotation})), '워터마크를 추가했습니다.');
+});
+$('search').onclick = () => run(async () => {
+ const answer = await promptFields('문서 검색', [{name:'query', label:'검색어', required:true}], '검색');
+ if (!answer) return;
+ const results = await api('search', {pages:data.pages, query:answer.query});
+ if (!results.length) return status('검색 결과가 없습니다.');
+ const match = await promptFields('검색 결과', [{name:'index', label:'일치하는 페이지', options:results.map(index => [index, (index + 1) + '페이지'])}], '이동');
+ if (match) select(Number(match.index));
+});
+function saveBlob(blob, name) {
+ const link = document.createElement('a');
+ const url = URL.createObjectURL(blob);
+ link.href = url;
+ link.download = name;
+ link.click();
+ setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+const baseName = () => (data.title || 'kovico pdf').replace(/\.pdf$/i, '');
+async function exportFile(pages, name, options) {
+ status('파일을 만드는 중…');
+ saveBlob(await api('export', {pages, ...options}), name);
+ status(name + ' 파일을 내보냈습니다.');
+}
+$('save').onclick = () => run(async () => {
+ const answer = await promptFields('PDF 내보내기', [
+  {name:'name', label:'파일 이름', value:baseName() + '.pdf', required:true},
+  {name:'password', label:'열기 암호 (선택)', type:'password', maxLength:32},
+  {name:'dpi', label:'이미지 압축', options:[['0','원본 해상도 유지'],['220','고화질 · 220 DPI'],['150','표준 · 150 DPI'],['96','작은 용량 · 96 DPI']]}
+ ], 'PDF 저장');
+ if (answer) await exportFile(data.pages, /\.pdf$/i.test(answer.name) ? answer.name : answer.name + '.pdf', {password:answer.password, dpi:answer.dpi});
+});
+$('images').onclick = () => run(() => exportFile(data.pages, baseName() + '-PNG.zip', {format:'png'}));
+function parsePages(text) {
+ const indices = [];
+ for (const part of text.split(',')) {
+  const match = part.trim().match(/^(\d+)(?:\s*-\s*(\d+))?$/);
+  if (!match) throw new Error('페이지 범위는 1, 3-5 형식으로 입력해 주세요.');
+  const first = Number(match[1]), last = Number(match[2] || match[1]);
+  if (first < 1 || last > data.pages.length || first > last) throw new Error('문서 범위 안의 페이지 번호를 입력해 주세요.');
+  for (let i = first; i <= last; i++) indices.push(i - 1);
+ }
+ return indices;
+}
+$('extract').onclick = () => run(async () => {
+ const answer = await promptFields('페이지 추출', [{name:'range', label:'페이지 번호 또는 범위', value:String(selected + 1), required:true}], '추출');
+ if (answer) await exportFile(parsePages(answer.range).map(index => data.pages[index]), baseName() + '-추출.pdf');
+});
+$('split').onclick = () => run(async () => {
+ const answer = await promptFields('PDF 분할', [{name:'range', label:'이 페이지 뒤에서 분할', value:String(Math.min(selected + 1, data.pages.length - 1)), required:true}], 'PDF 2개 저장');
+ if (!answer) return;
+ const point = Number(answer.range);
+ if (!Number.isInteger(point) || point < 1 || point >= data.pages.length) throw new Error('마지막 페이지보다 작은 번호를 입력해 주세요.');
+ const output = await api('export', {pages:data.pages.slice(0, point), split:data.pages.slice(point)});
+ saveBlob(output, baseName() + '-분할.zip');
+ status('분할한 PDF 2개를 ZIP으로 저장했습니다.');
+});
+refresh();

@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="kovico-token" content="__SESSION_TOKEN__">
+<title>kovico pdf — PDF 편집기</title>
+<link rel="icon" href="/kovico-logo.ico" type="image/x-icon">
+<link rel="stylesheet" href="style.css">
+<script src="app.js" defer></script>
+<script src="advanced.js" defer></script>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/" aria-label="kovico pdf 홈"><span class="brand-logo"><img src="/kovico-logo.jpg" alt=""></span><strong>pdf</strong></a>
+  <div class="file-name"><span data-icon="file"></span><span id="filename">새 문서</span></div>
+  <div class="top-actions"><button id="open" class="outline" data-icon="folder">PDF 열기</button><button id="save" class="primary requires" data-icon="download">내보내기</button></div>
+</header>
+<nav class="toolbar" aria-label="문서 편집">
+ <div class="tool-section"><button id="undo" data-icon="undo" title="실행 취소" aria-label="실행 취소"></button><button id="redo" data-icon="redo" title="다시 실행" aria-label="다시 실행"></button></div>
+ <div class="tool-section"><button id="arrange" data-icon="grid" class="chosen">페이지 구성</button><button id="merge" data-icon="merge">PDF 병합</button><button id="extract" class="requires" data-icon="split">페이지 추출</button></div>
+ <div class="tool-section"><button data-mode="text" class="requires" data-icon="text">텍스트</button><button data-mode="highlight" class="requires" data-icon="highlight">형광펜</button><button data-mode="note" class="requires" data-icon="note">메모</button><button data-mode="ink" class="requires" data-icon="pen">서명</button></div>
+ <div class="tool-section"><button id="search" class="requires" data-icon="search">검색</button><button id="advanced" data-icon="sliders">고급 도구</button></div>
+</nav>
+<main class="workspace">
+ <aside class="sidebar">
+  <div class="panel-top"><div><h2>페이지</h2><p id="count">0페이지</p></div><button id="blank" class="icon-button" data-icon="plus" title="빈 페이지 추가" aria-label="빈 페이지 추가"></button></div>
+  <div id="pages" class="page-list"></div>
+  <div class="panel-foot"><span data-icon="grip"></span>드래그하여 페이지 순서 변경</div>
+ </aside>
+ <section class="viewer" aria-label="문서 미리보기">
+  <div class="viewer-top"><span data-icon="file"></span><span id="position">문서 미리보기</span><span id="hint"></span></div>
+  <div id="view" class="view">
+   <div id="welcome" class="welcome">
+    <div class="illustration" aria-hidden="true">
+      <div class="sparkle one">✦</div><div class="sparkle two">✦</div><div class="sparkle three"></div>
+      <div class="sheet back"></div><div class="sheet front"><span class="fold"></span><b>PDF</b><i></i><i></i><i></i></div>
+    </div>
+    <h1>PDF 편집을 시작하세요</h1>
+    <p>파일을 끌어다 놓거나 선택해 주세요.<br>페이지 순서 변경부터 주석 추가까지 한 곳에서 할 수 있어요.</p>
+    <button id="welcomeOpen" class="primary" data-icon="upload">PDF 파일 선택</button>
+    <button id="sample" class="sample" data-icon="file">샘플 문서로 시작하기</button>
+   </div>
+   <div id="paper" class="paper" hidden><img id="preview" alt="현재 PDF 페이지" draggable="false"><canvas id="overlay"></canvas></div>
+  </div>
+  <div class="viewer-bottom"><button id="prev" class="icon-button" data-icon="left" aria-label="이전 페이지"></button><span id="pager">0 / 0</span><button id="next" class="icon-button" data-icon="right" aria-label="다음 페이지"></button><div class="zoom"><button id="smaller" class="icon-button requires" data-icon="minus" aria-label="축소"></button><button id="fit" class="requires" title="확대 초기화">100%</button><button id="larger" class="icon-button requires" data-icon="plus" aria-label="확대"></button></div></div>
+ </section>
+ <aside class="inspector">
+  <div class="panel-top"><h2>편집 도구</h2><span class="panel-symbol" data-icon="sliders"></span></div>
+  <div class="inspector-content">
+   <h3>페이지 관리</h3>
+   <div class="action-grid">
+    <button id="rotate" class="requires" data-icon="rotate">회전</button><button id="copy" class="requires" data-icon="copy">복제</button>
+    <button id="up" class="requires" data-icon="up">위로 이동</button><button id="down" class="requires" data-icon="down">아래로 이동</button>
+    <button id="remove" class="requires danger" data-icon="trash">삭제</button><button id="split" class="requires" data-icon="split">분할</button>
+   </div>
+   <h3>문서 편집</h3>
+   <div class="action-list">
+    <button id="replace" class="requires" data-icon="text">텍스트 바꾸기</button>
+    <button id="redact" class="requires" data-icon="redact">텍스트 가리기</button>
+    <button id="watermark" class="requires" data-icon="stamp">워터마크 추가</button>
+    <button id="areaRedact" class="requires" data-icon="redact">영역 가리기</button>
+    <button id="insertImage" class="requires" data-icon="image">이미지 · 직인 삽입</button>
+    <button id="runOCR" class="requires" data-icon="text">한글 · 영문 OCR</button>
+    <button id="images" class="requires" data-icon="image">PNG로 내보내기</button>
+   </div>
+   <div class="privacy"><span data-icon="shield"></span><div><strong>내 컴퓨터에서 편집</strong><p>PDF는 이 앱을 실행한 컴퓨터에서 처리됩니다.</p></div></div>
+  </div>
+ </aside>
+</main>
+<footer><span><i></i> 준비됨</span><span id="status">PDF 파일을 열어 작업을 시작하세요.</span><span>kovico pdf</span></footer>
+<dialog id="dialog"><form id="dialogForm"><div class="dialog-top"><h2 id="dialogTitle"></h2><button type="button" id="closeDialog" class="icon-button" data-icon="close" aria-label="닫기"></button></div><div id="fields"></div><div class="dialog-actions"><button type="button" id="cancel" class="outline">취소</button><button id="confirm" class="primary" type="submit">확인</button></div></form></dialog>
+<input type="file" id="input" accept="application/pdf,.pdf" multiple hidden>
+</body>
+</html>
