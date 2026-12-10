@@ -328,6 +328,7 @@ document.addEventListener('keydown', event => {
  }
  if (mod && !event.altKey) {
   const buttons = {o:'open', s:'save', f:'search', z:event.shiftKey ? 'redo' : 'undo', y:'redo', d:'copy', p:'print', g:'pager', '0':'fit'};
+  if (key === 'n' && !$('newWindow').hidden) return handled(() => $('newWindow').click());
   if (buttons[key]) return handled(() => $(buttons[key]).click());
   if (['+', '=', '-', '_'].includes(key)) return handled(() => $(key === '+' || key === '=' ? 'larger' : 'smaller').click());
   if (key === 'a' && inList) return handled(() => {
@@ -353,7 +354,7 @@ document.addEventListener('keydown', event => {
  if (destination !== undefined) handled(() => select(destination, {extend:event.shiftKey, focus:true}));
 });
 $('shortcuts').onclick = () => run(() => promptFields('키보드 단축키', [], '닫기', [
- 'Ctrl+O 열기 · Ctrl+S PDF 저장 · Ctrl+P 인쇄',
+ 'Ctrl+N 새 창 · Ctrl+O 열기 · Ctrl+S PDF 저장 · Ctrl+P 인쇄',
  'Ctrl+F 검색 · Ctrl+G 페이지 이동',
  'Ctrl+Z 실행 취소 · Ctrl+Y 다시 실행 · Ctrl+D 복제',
  'Ctrl+휠 또는 Ctrl++/− 확대·축소 · Ctrl+0 한 페이지 맞춤',

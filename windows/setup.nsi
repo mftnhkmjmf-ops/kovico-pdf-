@@ -17,11 +17,11 @@ ManifestDPIAware true
 !define MUI_FINISHPAGE_RUN "$INSTDIR\KovicoPDF.exe"
 !define MUI_FINISHPAGE_RUN_TEXT "kovico pdf 실행"
 
-VIProductVersion "2.2.0.0"
+VIProductVersion "2.3.0.0"
 VIAddVersionKey "ProductName" "kovico pdf"
 VIAddVersionKey "FileDescription" "kovico pdf Desktop Setup"
-VIAddVersionKey "FileVersion" "2.2.0"
-VIAddVersionKey "ProductVersion" "2.2.0"
+VIAddVersionKey "FileVersion" "2.3.0"
+VIAddVersionKey "ProductVersion" "2.3.0"
 VIAddVersionKey "LegalCopyright" " "
 
 !insertmacro MUI_PAGE_WELCOME
@@ -68,11 +68,16 @@ Section "kovico pdf"
   WriteUninstaller "$INSTDIR\Uninstall.exe"
   CreateShortcut "$SMPROGRAMS\kovico pdf.lnk" "$INSTDIR\KovicoPDF.exe" "" "$INSTDIR\web\kovico-logo.ico"
   WriteRegStr HKCU "${PRODUCT_KEY}" "DisplayName" "kovico pdf"
-  WriteRegStr HKCU "${PRODUCT_KEY}" "DisplayVersion" "2.2.0"
+  WriteRegStr HKCU "${PRODUCT_KEY}" "DisplayVersion" "2.3.0"
   WriteRegStr HKCU "${PRODUCT_KEY}" "DisplayIcon" "$INSTDIR\web\kovico-logo.ico"
   WriteRegStr HKCU "${PRODUCT_KEY}" "UninstallString" '$\"$INSTDIR\Uninstall.exe$\"'
   WriteRegDWORD HKCU "${PRODUCT_KEY}" "NoModify" 1
   WriteRegDWORD HKCU "${PRODUCT_KEY}" "NoRepair" 1
+  WriteRegStr HKCU "Software\Classes\KovicoPDF.Document" "" "kovico pdf 문서"
+  WriteRegStr HKCU "Software\Classes\KovicoPDF.Document\DefaultIcon" "" "$INSTDIR\web\kovico-logo.ico"
+  WriteRegStr HKCU "Software\Classes\KovicoPDF.Document\shell\open\command" "" '$\"$INSTDIR\KovicoPDF.exe$\" $\"%1$\"'
+  WriteRegStr HKCU "Software\Classes\.pdf\OpenWithProgids" "KovicoPDF.Document" ""
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
 SectionEnd
 
 Section "Uninstall"
@@ -86,6 +91,9 @@ Section "Uninstall"
   ${EndIf}
   Delete "$SMPROGRAMS\kovico pdf.lnk"
   DeleteRegKey HKCU "${PRODUCT_KEY}"
+  DeleteRegValue HKCU "Software\Classes\.pdf\OpenWithProgids" "KovicoPDF.Document"
+  DeleteRegKey HKCU "Software\Classes\KovicoPDF.Document"
+  System::Call 'shell32::SHChangeNotify(i 0x08000000, i 0, p 0, p 0)'
   Delete "$INSTDIR\app.py"
   Delete "$INSTDIR\document_tools.py"
   Delete "$INSTDIR\desktop.py"

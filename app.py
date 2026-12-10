@@ -254,6 +254,9 @@ class Handler(BaseHTTPRequestHandler):
             self.send_json(add_source(sample()))
             return
         config = json.loads(body)
+        if self.path == "/api/desktop-pdf":
+            self.desktop_pdf(config)
+            return
         if self.path == "/api/recovery":
             self.recovery(config)
             return
@@ -282,6 +285,23 @@ class Handler(BaseHTTPRequestHandler):
                 self.export(doc, config)
             else:
                 self.send_error(404)
+
+    def desktop_pdf(self, config):
+        path = getattr(self.server, "desktop_pdf", None)
+        if path is None:
+            self.send_json({})
+            return
+        if config.get("info"):
+            self.send_json({"name": path.name})
+            return
+        with path.open("rb") as file:
+            data = file.read(MAX_BODY + 1)
+        if len(data) > MAX_BODY:
+            raise ValueError("파일당 최대 100 MB를 열 수 있습니다.")
+        password = unquote(self.headers.get("X-PDF-Password", ""))
+        result = add_source(data, password)
+        self.server.desktop_pdf = None
+        self.send_json({**result, "name": path.name})
 
     @staticmethod
     def field_specs(page):

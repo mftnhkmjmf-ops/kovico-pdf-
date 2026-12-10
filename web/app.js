@@ -40,6 +40,7 @@ let activeStamp;
 const hints = {'area-redact':'영구히 가릴 영역을 드래그하세요.', crop:'남길 영역을 드래그하세요.', stamp:'이미지 크기와 위치를 드래그해 정하세요.', text:'페이지에서 텍스트를 넣을 위치를 클릭하세요.', note:'메모를 넣을 위치를 클릭하세요.', highlight:'강조할 영역을 드래그하세요.', ink:'페이지에 서명을 그리세요.'};
 const status = msg => { $('status').textContent = msg; };
 const current = () => data.pages[selected];
+const desktop = () => window.pywebview?.api;
 const row = (source = null, index = 0, name = '빈 페이지', size = [595,842]) =>
  ({id:++pageId, source, index, name, size, rotation:0, edits:[]});
 const selection = () => marked.size ? marked : new Set([current()?.id]);
@@ -296,7 +297,9 @@ function setMode(next) {
 }
 function refresh({jump = false, focusList = false} = {}) {
  const count = data.pages.length;
- $('filename').textContent = count ? data.title : '새 문서';
+ const title = count ? data.title : '';
+ $('filename').textContent = title || '새 문서';
+ if (desktop()?.set_document_title) run(() => desktop().set_document_title(title));
  $('count').textContent = count + '페이지';
  document.querySelectorAll('.requires').forEach(button => { button.disabled = !count; });
  $('undo').disabled = !undo.length;
@@ -316,14 +319,17 @@ function getRows(result, name) {
  for (const [title, index] of result.toc || []) (rows[index].bookmarks ??= []).push(title);
  return rows;
 }
-async function upload(file) {
+function upload(file) {
+ return loadWithPassword(file.name, password => api('upload', file, password));
+}
+async function loadWithPassword(name, load) {
  let password = '';
  while (true) {
   try {
-   return await api('upload', file, password);
+   return await load(password);
   } catch (error) {
    if (!error.message.includes('PDF 암호')) throw error;
-   const answer = await promptFields('PDF 암호', [{name:'password', label:file.name, type:'password', required:true}]);
+   const answer = await promptFields('PDF 암호', [{name:'password', label:name, type:'password', required:true}]);
    if (!answer) return null;
    password = answer.password;
   }
@@ -355,11 +361,33 @@ async function openFiles(files, merge) {
   }
  }, incoming.length + '페이지를 불러왔습니다.');
 }
+async function openDesktopPDF() {
+ const {name} = await api('desktop-pdf', {info:true});
+ if (!name) return;
+ status(name + ' 여는 중…');
+ const result = await loadWithPassword(name, password => api('desktop-pdf', {}, password));
+ if (!result?.count) return;
+ commit(() => {
+  data = {pages:getRows(result, name), title:name};
+  selected = 0;
+ }, result.count + '페이지를 불러왔습니다.');
+}
 function choose(merge) {
+ if (!merge && desktop()?.choose_documents) {
+  run(async () => {
+   if (await desktop().choose_documents(!data.pages.length)) await openDesktopPDF();
+  });
+  return;
+ }
  mergeInput = merge;
  $('input').click();
 }
 $('open').onclick = $('welcomeOpen').onclick = () => choose(false);
+$('newWindow').onclick = () => run(() => desktop().new_window());
+function enableDesktop() {
+ $('newWindow').hidden = false;
+ run(openDesktopPDF);
+}
 $('merge').onclick = () => choose(true);
 $('input').onchange = event => {
  const files = [...event.target.files];
@@ -514,4 +542,8 @@ $('split').onclick = () => run(async () => {
  saveBlob(output, baseName() + '-분할.zip');
  status('분할한 PDF 2개를 ZIP으로 저장했습니다.');
 });
-window.addEventListener('DOMContentLoaded', () => refresh());
+window.addEventListener('DOMContentLoaded', () => {
+ refresh();
+ if (desktop()?.new_window) enableDesktop();
+ else window.addEventListener('pywebviewready', enableDesktop, {once:true});
+});
