@@ -23,7 +23,7 @@ copy /y "Launch-KovicoPDF.cmd" "%KOVICO_PDF_HOME%\Launch-KovicoPDF.cmd" >nul
 if errorlevel 1 goto failed
 copy /y "README.md" "%KOVICO_PDF_HOME%\README.md" >nul
 if errorlevel 1 goto failed
-"%KOVICO_PDF_HOME%\runtime\python.exe" -c "import pymupdf, PIL, docx, openpyxl, olefile; print('PDF engine ready')"
+"%KOVICO_PDF_HOME%\runtime\python.exe" -c "import app, pymupdf, PIL, docx, openpyxl, olefile; print('PDF engine ready')"
 if errorlevel 1 goto failed
 powershell -NoProfile -Command "$ErrorActionPreference='Stop'; $ws=New-Object -ComObject WScript.Shell; $menu=[Environment]::GetFolderPath('Programs'); $link=$ws.CreateShortcut((Join-Path $menu 'kovico pdf.lnk')); $link.TargetPath=(Join-Path $env:KOVICO_PDF_HOME 'Launch-KovicoPDF.cmd'); $link.WorkingDirectory=$env:KOVICO_PDF_HOME; $link.IconLocation=(Join-Path $env:KOVICO_PDF_HOME 'web\kovico-logo.ico') + ',0'; $link.Save()"
 if errorlevel 1 goto failed

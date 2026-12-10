@@ -3,6 +3,7 @@ from pathlib import Path
 import argparse
 import io
 import json
+import os
 import secrets
 import threading
 import webbrowser
@@ -329,6 +330,21 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
 
+def launch_browser(url):
+    if os.name == "nt":
+        try:
+            os.startfile(url)
+            return
+        except OSError:
+            pass
+    try:
+        if webbrowser.open(url):
+            return
+    except (OSError, webbrowser.Error):
+        pass
+    print("Open this address in your browser: " + url, flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=0)
@@ -336,9 +352,11 @@ def main():
     args = parser.parse_args()
     with ThreadingHTTPServer(("127.0.0.1", args.port), Handler) as server:
         url = f"http://127.0.0.1:{server.server_port}/"
-        print(f"kovico pdf · {url}", flush=True)
+        print(f"kovico pdf is running at: {url}", flush=True)
+        print("If the browser does not open, copy the address above into Edge or Chrome."
+              " Keep this window open while editing.", flush=True)
         if not args.no_browser:
-            threading.Timer(.25, webbrowser.open, args=(url,)).start()
+            threading.Timer(.25, launch_browser, args=(url,)).start()
         try:
             server.serve_forever()
         except KeyboardInterrupt:
