@@ -183,8 +183,11 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("X-Content-Type-Options", "nosniff")
-        self.end_headers()
-        self.wfile.write(data)
+        try:
+            self.end_headers()
+            self.wfile.write(data)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
 
     def send_json(self, data, status=200):
         self.send_bytes(json.dumps(data, ensure_ascii=False).encode(), "application/json", status)
@@ -202,7 +205,7 @@ class Handler(BaseHTTPRequestHandler):
                   "/app.js": ("app.js", "text/javascript; charset=utf-8"),
                   "/advanced.js": ("advanced.js", "text/javascript; charset=utf-8"),
                   "/style.css": ("style.css", "text/css; charset=utf-8"),
-                  "/kovico-logo.jpg": ("kovico-logo.jpg", "image/jpeg"),
+                  "/kovico-logo.png": ("kovico-logo.png", "image/png"),
                   "/kovico-logo.ico": ("kovico-logo.ico", "image/x-icon")}
         asset = assets.get(self.path)
         if not asset:

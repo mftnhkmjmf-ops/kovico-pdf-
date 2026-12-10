@@ -23,7 +23,7 @@ Comment=PDF editor
 Type=Application
 Terminal=false
 Exec="$target/runtime/bin/python" "$target/app.py"
-Icon=$target/web/kovico-logo.jpg
+Icon=$target/web/kovico-logo.png
 Categories=Office;
 EOF
 printf '%s\n' "kovico pdf installed. Open it from your applications menu."

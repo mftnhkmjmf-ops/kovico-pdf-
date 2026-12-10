@@ -1,16 +1,14 @@
-# kovico pdf 2.0
+# kovico pdf 2.1
 
-한국어로 사용할 수 있는 로컬 PDF 편집기입니다. 실행하면 기본 브라우저에 편집 화면이 열립니다. 문서 처리는 앱을 실행한 컴퓨터에서 이루어집니다.
+한국어로 사용할 수 있는 로컬 PDF 편집기입니다. Windows에서는 전용 편집 창이 열립니다. Linux에서는 기본 브라우저에 편집 화면이 열립니다. 문서 처리는 앱을 실행한 컴퓨터에서 이루어집니다.
 
 ## Windows 10/11 x64
 
-1. ZIP의 압축을 폽니다.
-2. `Install-Windows.cmd`를 두 번 클릭합니다.
-3. 설치가 끝나면 시작 메뉴에서 **kovico pdf**를 실행합니다.
+1. **KovicoPDF-Setup-2.1.0-x64.exe**를 실행합니다.
+2. 설치 마법사를 완료한 뒤 시작 메뉴에서 **kovico pdf**를 실행합니다.
+3. 편집기는 전용 창에서 열립니다. 앱 제거는 Windows의 **설치된 앱**에서 할 수 있습니다.
 
-관리자 권한 없이 현재 사용자 계정에 설치합니다. Windows x64 배포 ZIP에 Python과 PDF 엔진이 포함되어 있어 인터넷 연결 없이 설치할 수 있습니다. 소스 폴더만 받은 경우에는 아래 소스 실행 방법을 따르세요.
-
-실행 시 검은 창에 표시된 주소가 자동으로 열리지 않으면 Edge나 Chrome 주소창에 붙여 넣으세요. 편집 중에는 검은 창을 열어 두세요. 앱을 종료하려면 그 창을 닫으세요. 제거하려면 그 창을 닫고 `%LOCALAPPDATA%\KovicoPDF` 폴더와 시작 메뉴의 kovico pdf 바로가기를 삭제하세요.
+현재 사용자 계정에 설치됩니다. Microsoft Edge WebView2 Runtime이 없는 컴퓨터에서는 설치 마법사가 Microsoft 설치 도구를 실행합니다. 이 단계에는 인터넷 연결이 필요할 수 있습니다. 이전 CMD 설치본을 먼저 제거할 필요는 없습니다.
 
 ## Linux
 
@@ -52,3 +50,7 @@ Windows 배포본에 포함된 오픈소스 구성 요소의 소스와 라이선
 - [MuPDF 1.26.11 소스 저장소](https://github.com/ArtifexSoftware/mupdf)
 
 OCR 언어 데이터는 [tessdata_fast 4.1.0](https://github.com/tesseract-ocr/tessdata_fast/tree/4.1.0)에서 가져왔습니다. Apache 2.0 라이선스는 tessdata 폴더에 있습니다.
+
+## Windows 설치 프로그램 빌드
+
+`windows/build.py`를 실행해 Python 3.13 Windows x64 임베디드 ZIP, `requirements.txt`의 Windows용 휠과 의존 휠, `windows/requirements.txt`의 Windows용 휠과 의존 파일, Microsoft WebView2 Evergreen Bootstrapper 경로를 지정합니다. pywebview 의존 파일에는 `cffi`, `pycparser`, `bottle` 휠과 `proxy_tools` 소스 압축 파일이 필요합니다. NSIS 3.11로 설치 EXE를 생성합니다.
