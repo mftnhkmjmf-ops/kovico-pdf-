@@ -53,4 +53,4 @@ OCR 언어 데이터는 [tessdata_fast 4.1.0](https://github.com/tesseract-ocr/t
 
 ## Windows 설치 프로그램 빌드
 
-`windows/build.py`를 실행해 Python 3.13 Windows x64 임베디드 ZIP, `requirements.txt`의 Windows용 휠과 의존 휠, `windows/requirements.txt`의 Windows용 휠과 의존 파일, Microsoft WebView2 Evergreen Bootstrapper 경로를 지정합니다. pywebview 의존 파일에는 `cffi`, `pycparser`, `bottle` 휠과 `proxy_tools` 소스 압축 파일이 필요합니다. NSIS 3.11로 설치 EXE를 생성합니다.
+`windows/build.py`를 실행해 Python 3.13 Windows x64 임베디드 ZIP, `requirements.txt`의 Windows용 휠과 의존 휠, `windows/requirements.txt`의 Windows용 휠과 의존 파일, Microsoft WebView2 Evergreen Bootstrapper 및 Visual C++ x64 앱 로컬 DLL 폴더 경로를 지정합니다. pywebview 의존 파일에는 `cffi`, `pycparser`, `bottle` 휠과 `proxy_tools` 소스 압축 파일이 필요합니다. NSIS 3.11로 설치 EXE를 생성합니다.

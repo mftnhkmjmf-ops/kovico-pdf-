@@ -19,11 +19,13 @@ def add_wheel(source, destination):
         wheel.extractall(destination)
 
 
-def bundle(build, python_zip, wheels, webview_deps):
+def bundle(build, python_zip, wheels, webview_deps, vc_runtime):
     runtime = build / "runtime"
     with zipfile.ZipFile(python_zip) as embedded:
         embedded.extractall(runtime)
     (runtime / "python313._pth").write_bytes(b"python313.zip\r\n.\r\n..\r\n")
+    for dll in vc_runtime.glob("*.dll"):
+        shutil.copy2(dll, runtime / dll.name)
     for wheel in wheels.glob("*.whl"):
         add_wheel(wheel, runtime)
     for prefix in DESKTOP_WHEELS:
@@ -46,7 +48,7 @@ def bundle(build, python_zip, wheels, webview_deps):
     shutil.copy2(PROJECT / "windows" / "desktop.py", build / "desktop.py")
     shutil.copytree(PROJECT / "tessdata", build / "tessdata")
     shutil.copytree(PROJECT / "web", build / "web", ignore=shutil.ignore_patterns("kovico-logo.jpg"))
-    for name in ("pythonw.exe", "webview/__init__.py", "pythonnet/runtime/Python.Runtime.dll",
+    for name in ("pythonw.exe", "msvcp140.dll", "webview/__init__.py", "pythonnet/runtime/Python.Runtime.dll",
                  "pymupdf/_extra.pyd", "docx/__init__.py", "olefile/__init__.py", "PIL/__init__.py"):
         if not (runtime / name).is_file():
             raise ValueError(f"Missing Windows runtime file: {name}")
@@ -56,7 +58,7 @@ def bundle(build, python_zip, wheels, webview_deps):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("python-zip", "pdf-wheels", "desktop-wheels", "webview-bootstrap", "output"):
+    for name in ("python-zip", "pdf-wheels", "desktop-wheels", "webview-bootstrap", "vc-runtime", "output"):
         parser.add_argument("--" + name, type=Path, required=True)
     parser.add_argument("--makensis", default="makensis")
     args = parser.parse_args()
@@ -64,7 +66,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="kovico-windows-") as folder:
         stage = Path(folder)
         # Keep the engine and UI together so the desktop runtime can import app.py.
-        bundle(stage, args.python_zip, args.pdf_wheels, args.desktop_wheels)
+        bundle(stage, args.python_zip, args.pdf_wheels, args.desktop_wheels, args.vc_runtime)
         subprocess.run([args.makensis, "-V2", f"-DPRODUCT_ICON={stage / 'web/kovico-logo.ico'}",
                         f"-DOUTPUT={stage / 'KovicoPDF.exe'}", str(PROJECT / "windows/launcher.nsi")],
                        check=True)
